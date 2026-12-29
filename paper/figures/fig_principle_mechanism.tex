@@ -1,0 +1,165 @@
+% Core mechanistic principle diagram:
+% (a) Why query-blind write-time compression fails (same-model case 5b249b5c + S2 audit)
+% (b) MemCompile v0.3 two-stage source-preserving compiler + post-question adaptive loop / bridge
+% (c) Empirical two-axis (C, B) regime shift under compiled initialization
+\begin{tikzpicture}[x=1mm, y=1mm]
+
+% ===========================================================================
+% PANEL A: Why Query-Blind Notes Fail (x = 0 .. 52)
+% ===========================================================================
+\node[anchor=north west, inner sep=0] at (0, 78.5) {\panel{a}\;\figtitle{Why query-blind notes fail}};
+
+% Source card
+\node[cardblue, minimum width=52mm, text width=49mm, anchor=north west, inner sep=3pt] (src) at (0, 70.5) {%
+  {\figsmall\bfseries Verbatim archive state} \hfill {\figsmall\color{ink2}\texttt{5b249b5c}}\\
+  \vspace{1pt}
+  {\ttfamily\fontsize{5.6}{6.8}\selectfont [412] textbox '[U+F1DD]Owner'}\\
+  {\figsmall\color{ink2}Icon glyph encodes mandatory field}
+};
+
+% Blind branch (left)
+\node[cardorange, minimum width=24.8mm, text width=22.4mm, anchor=north west, inner sep=2.6pt] (blind) at (0, 50.5) {%
+  {\figsmall\bfseries Blind write}\\
+  {\figsmall\color{ink2}No question ($t\!<\!t_q$)}\\
+  \vspace{1.5pt}
+  {\figsmall\color{mcorange!85!black}\bfseries ``12 fields,\\0 required''}\\
+  \vspace{1pt}
+  {\figsmall\color{ink2}Glyph dropped $\rightarrow$ wrong answer}
+};
+
+% Direct branch (right)
+\node[cardaqua, minimum width=24.8mm, text width=22.4mm, anchor=north west, inner sep=2.6pt] (direct) at (27.2, 50.5) {%
+  {\figsmall\bfseries Direct read}\\
+  {\figsmall\color{ink2}With question ($t\!\ge\!t_q$)}\\
+  \vspace{1.5pt}
+  {\figsmall\color{mcaqua!75!black}\bfseries \texttt{\textbackslash boxed\{Owner\}}}\\
+  \vspace{1pt}
+  {\figsmall\color{ink2}Same model decodes \texttt{[U+F1DD]} cue}
+};
+
+\draw[flow, draw=mcorange] ($(src.south)+(-13,0)$) -- (blind.north);
+\draw[flow, draw=mcaqua!85!black] ($(src.south)+(13,0)$) -- (direct.north);
+\node[lab, fill=white, inner sep=0.8pt] at (12.4, 54.6) {\tiny lossy};
+\node[lab, fill=white, inner sep=0.8pt] at (39.6, 54.6) {\tiny +\,question};
+
+% 4 Failure Modes + S2 empirical box
+\node[cardwash, minimum width=52mm, text width=49mm, anchor=north west, inner sep=3pt] (fmodes) at (0, 23.5) {%
+  {\figsmall\bfseries Four blind-compression failure modes}\\
+  {\figsmall\color{ink2}1. Omission \quad 2. Cue mistranslation}\\
+  {\figsmall\color{ink2}3. Lost order/links \quad 4. Early aggregation}\\[2pt]
+  {\figsmall\color{ink}\bfseries S2 audit ($n\!=\!204$, \texttt{gpt-6.2-sol}):}\\
+  {\figsmall Direct 60.3\% vs.\ Blind 52.5\% ($p_{\rm Holm}\!=\!0.0075$);}\\
+  {\figsmall Appending blind notes (\texttt{B+E}): \textbf{+0.00\,pp}.}
+};
+
+% ===========================================================================
+% PANEL B: MemCompile v0.3 Two-Stage Architecture (x = 56 .. 138)
+% ===========================================================================
+\node[anchor=north west, inner sep=0] at (56, 78.5) {\panel{b}\;\figtitle{MemCompile v0.3: preserve before, reason after}};
+
+% Write-time container (left of question boundary)
+\node[card, minimum width=25.5mm, text width=23mm, anchor=north west, inner sep=2.8pt] (arch) at (56, 70.5) {%
+  {\figsmall\bfseries Append-only archive}\\
+  {\figsmall\color{ink2}10K $\rightarrow$ 10M+ tokens}\\
+  {\figsmall\color{ink2}100\% raw bytes kept}
+};
+
+\node[cardblue, minimum width=25.5mm, text width=23mm, anchor=north west, inner sep=2.8pt] (comp) at (56, 49.0) {%
+  {\figsmall\bfseries Deterministic compiler}\\
+  {\figsmall\color{mcblue!85!black}\bfseries 0 LLM calls $\cdot$ $O(N)$}\\
+  {\figsmall\color{ink2}1.21M tok/s (SQLite)}\\
+  \vspace{1.5pt}
+  {\figsmall Views: \texttt{text}, \texttt{ui}, \texttt{diff}, \texttt{schema}, \texttt{proc}}\\
+  {\figsmall\color{ink2}Byte/line locators:\\\texttt{T17:42:L108-123}}
+};
+
+\draw[flowblue] (arch.south) -- (comp.north);
+
+% Question arrival vertical boundary (well below panel title!)
+\draw[ink2, densely dashed, line width=0.65pt] (84.8, 70.2) -- (84.8, 5.2);
+\node[tag, fill=ink, anchor=south] at (84.8, 70.4) {Question arrives};
+
+% Read-time Step 0 + Adaptive Loop
+\node[cardblue, minimum width=49.5mm, text width=47mm, anchor=north west, inner sep=2.8pt] (step0) at (88.0, 70.5) {%
+  {\figsmall\bfseries Step 0: Compiled bootstrap (\texttt{R3}, $\sim$4.6k tok)}\\
+  {\figsmall\color{ink2}Full-depth denoised views; $\sim$40\% commit at Step 1}
+};
+
+\node[card, draw=mcblue!80, fill=white, minimum width=49.5mm, text width=47mm, anchor=north west, inner sep=2.8pt] (nav) at (88.0, 52.8) {%
+  {\figsmall\bfseries Adaptive navigator (\texttt{A2}, $\le$4 steps, early commit)}\\
+  {\figsmall\color{ink2}Tools: \texttt{search\_units} + raw drill-down (\texttt{grep\_raw}, \texttt{read\_span}, \texttt{fetch\_state}) via exact locators}
+};
+
+\draw[flowblue] (comp.east) -- ++(2.2,0) |- (step0.west);
+\draw[flowblue] (step0.south) -- (nav.north);
+% Compact self-loop inside gap
+\draw[flow, draw=mcblue!80] ($(nav.east)+(0,2.0)$) -- ++(1.6,0) -- ++(0,-4.0) -- ($(nav.east)+(0,-2.0)$);
+
+% Two capability-routed output paths
+\node[cardaqua, minimum width=23.8mm, text width=21.5mm, anchor=north west, inner sep=2.6pt] (capout) at (88.0, 29.8) {%
+  {\figsmall\bfseries Capable reader (\texttt{A2})}\\
+  {\figsmall Direct answer from verified working packet}\\[2pt]
+  {\figsmall\color{mcaqua!75!black}\bfseries 83.8\% \texttt{sol} / 89.5\% \texttt{astra}}\\
+  {\figsmall\color{ink2}$-$31\% to $-$32\% tokens vs.\ \texttt{A1}}
+};
+
+\node[cardblue, minimum width=23.8mm, text width=21.5mm, anchor=north west, inner sep=2.6pt] (bridge) at (113.7, 29.8) {%
+  {\figsmall\bfseries Bounded bridge (\texttt{A3})}\\
+  {\figsmall Verbatim-verified quotes $\le$800 tok (flat $\sim$120 tok to 10M)}\\[2pt]
+  {\figsmall\color{mcblue!85!black}\bfseries 61.0\% local 4B}\\
+  {\figsmall\color{ink2}(431 reader tok)}
+};
+
+\draw[flow, draw=mcaqua!85!black] ($(nav.south)+(-12,0)$) -- (capout.north);
+\draw[flowblue] ($(nav.south)+(12,0)$) -- (bridge.north);
+
+% Provenance verification arrow back to archive
+\draw[flowmute, draw=mcblue!70] (bridge.south) -- ++(0,-3.2) -| (comp.south);
+\node[lab, fill=white, inner sep=1pt, text=mcblue!80!black] at (95.5, 2.2) {\tiny exact byte-offset substring verification against archive};
+
+% ===========================================================================
+% PANEL C: Two-Axis (C, B) Operating Regime Map (x = 144.5 .. 180)
+% ===========================================================================
+\node[anchor=north west, inner sep=0] at (144.5, 78.5) {\panel{c}\;\figtitle{$(C,B)$ regime shift}};
+
+\begin{scope}[shift={(146.5, 11.5)}]
+  % Shaded regions
+  \fill[mcblueL!75] (0, 0) rectangle (33.5, 22);
+  \fill[mcorangeL!65] (0, 22) rectangle (10.5, 56);
+  \fill[mcaquaL!70] (10.5, 22) rectangle (33.5, 56);
+
+  % Axes
+  \draw[-{Stealth[length=3.5pt,width=3pt]}, ink2, line width=0.5pt] (0,0) -- (34.5,0);
+  \draw[-{Stealth[length=3.5pt,width=3pt]}, ink2, line width=0.5pt] (0,0) -- (0,57.5);
+  \node[lab, rotate=90, anchor=south] at (-1.1, 28.5) {Online budget $B$};
+
+  % Horizontal budget divider
+  \draw[ink2, dashed, line width=0.45pt] (0, 22) -- (33.5, 22);
+  \node[lab, anchor=west] at (0.8, 19.3) {\tiny $B\!=\!1$ (one-shot)};
+  \node[lab, anchor=west] at (0.8, 24.5) {\tiny $B\!=\!4$ (adaptive)};
+
+  % Old C* (A1 raw) vs New C* (A2 compiled)
+  \draw[mcorange, densely dotted, line width=0.8pt] (22.5, 22) -- (22.5, 56);
+  \node[lab, text=mcorange, anchor=south] at (22.5, 55.8) {\tiny $C^*_{\rm A1}$};
+
+  \draw[mcaqua!80!black, line width=0.9pt] (10.5, 22) -- (10.5, 56);
+  \node[lab, text=mcaqua!80!black, anchor=south] at (10.5, 55.8) {\tiny $C^*_{\rm A2}$};
+
+  % Shift arrow
+  \draw[-{Stealth[length=3.8pt,width=3pt]}, ink, line width=0.7pt] (21.8, 50.5) -- (11.3, 50.5);
+  \node[lab, text=ink, fill=mcaquaL!70, inner sep=0.5pt] at (16.5, 46.8) {\tiny \textbf{shift}};
+
+  % Region annotations
+  \node[align=center, font=\figsmall, text=mcblue!85!black] at (17, 9.5) {\textbf{Compiled 1-call}\\13/13 readers win\\vs.\ raw prefix};
+  \node[align=center, font=\figsmall, text=mcorange!85!black] at (5.3, 38.0) {\textbf{Bridge}\\\textbf{(\texttt{A3})}\\4B: 61\%};
+  \node[align=center, font=\figsmall, text=mcaqua!70!black] at (22.2, 36.0) {\textbf{Adaptive (\texttt{A2})}\\nano $\rightarrow$ astra\\Pareto wins};
+
+  % Model ticks immediately below axis, then axis label below ticks
+  \foreach \x/\lbl in {4/4B, 13.0/nano, 19.5/mini, 26.2/sol, 31.8/astra} {
+    \draw[ink2, line width=0.4pt] (\x, 0) -- (\x, -1.0);
+    \node[font=\tiny\sffamily, text=ink2, anchor=north] at (\x, -1.1) {\lbl};
+  }
+  \node[lab, anchor=north] at (17, -5.6) {Reader capability $C$};
+\end{scope}
+
+\end{tikzpicture}

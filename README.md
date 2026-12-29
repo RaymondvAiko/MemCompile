@@ -1,21 +1,63 @@
 # memcompile
 
-**When Does Agent Memory Help? Lossless Compilation, Equal-Budget Attribution, and Empirical Limits of Write-Time Memory**
+**Do Stronger Models Need Less Memory? How Reader Capability, Evidence Representation, and Compute Budget Govern Long-Horizon Agent Memory**
 
 [Ran Cheng](mailto:ran.cheng2@mail.mcgill.ca) · McGill University  
 [Yang Jin](mailto:y-jin2009@nlaw.northwestern.edu) · Northwestern University
 
 [Paper (PDF)](paper/main.pdf) · [LaTeX source](paper/) · [Evaluation data and audit manifests](https://huggingface.co/datasets/rancheng222/memcompile-eval-data) · [Citation](CITATION.cff)
 
-`memcompile` is a small Python library for storing conversation histories verbatim and compiling query-specific evidence into a bounded reader context. This repository also contains the paper, experimental implementations, preregistrations, and reproducibility materials for a study of when external memory improves question answering over long histories.
+**Core principle:** *Preserve evidence deterministically before the question arrives. Allocate adaptive reasoning after it arrives. Give the reader only evidence verified against its source, within a fixed window.*
 
-The results depend substantially on reader capacity, the retrieval frontend, and the evaluation protocol. A frontier reader performed best by navigating the original archive. A smaller reader benefited from compiled evidence. Under matched inference budgets, much of the observed improvement came from reranking and whole-turn packing in a single call. Multi-step reading failed all three preregistered superiority gates, and five investigations of write-time memory exposed limitations in evidence selection, representation, or evaluation.
+`memcompile` (**v0.3.0**) is a zero-dependency-core Python library for source-preserving deterministic memory compilation and **bounded-reader infinite context**. It stores verbatim turns in a single SQLite/FTS5 file, compiles multi-view structural units (`text`, `ui`, `diff`, `schema`, `proc`) with byte-offset provenance (`SourceRef`) at **0 LLM calls / 1.21M tokens/s**, and exposes an `InfiniteContext` wrapper supporting one-shot compiled reading, adaptive multi-step navigation with early commit (`AdaptiveNavigator`), and provenance-verified extractive bridging (`ExtractiveBridge`) into a hard-bounded reader window (e.g. $\le 800$ tokens).
+
+## Highlights (v0.3.0 & Pre-Registered Studies P0, S1–S3)
+
+- **DET-210 Controlled Best Result & Pareto Dominance (S1)**: Adding compiled Step-0 initialization and `search_units` to the unified repaired 4-step harness lifts `gpt-6.2-sol` from **77.14% → 83.81%** (Enterprise **64.29% → 74.49%**) while cutting total online tokens by **30.9%** (`36,325 → 25,085`, Holm-adjusted $p = 0.0486$), and lifts `gpt-6.3-astra` from **85.24% → 89.52%** (Web **94.64%**, Enterprise **83.67%**) with **32.2% fewer tokens** (`31,229 → 21,180`).
+- **Bounded-Reader Bridge for Local Small Models (S1)**: Piping observed verbatim spans through a provenance-verified extractive selector strictly capped at $\le 800$ reader tokens lifts local `Qwen3-4B` to **60.95%** on **431 mean reader tokens** (exceeding `gpt-6.2-sol` 1-call `R3` at `60.00%`, and beating 4B raw navigation `A1` by **+30.95 pp** while using **43.7% fewer total online tokens** including both strong-model stages!).
+- **Paired Same-Model Audit of Query-Blind Notes (S2)**: On 204 confirmatory DET-210 items, replacing retrieved evidence with `gpt-6.2-sol`'s own query-blind commonsense notes loses **−7.84 pp** ($p_{\rm Holm} = 0.0075$), and appending blind notes alongside source evidence yields **+0.00 pp** lift.
+- **Bounded-Reader Infinite Context from 10K to 10M Tokens (S3)**: Evaluated directly on this public `memcompile v0.3.0` library across 16 independent multi-episode streams × 6 tasks (384 paired evaluations):
+  - **0 LLM calls at write time**, ingesting **1.21M tokens/s** into a 287 MB SQLite DB at 10M tokens;
+  - **26.1 ms** warm compiled retrieval across 10M tokens with **100.0% Step-0 all-gold recall**;
+  - **Flat ~120-token reader prompt (max 145 $\ll$ 800)** across 1,000× archive growth (**83,500× compression** at 10M tokens);
+  - **Zero accuracy degradation** (`94.79% → 95.83%` on `gpt-6.2-sol`, `85.42% → 85.42%` on `gpt-5.4-nano`, cluster-aware non-inferiority $p_{\rm Holm} = 0.0303$).
 
 ## Release status
 
-The `main` branch contains **v0.2.0.dev0**, the updated paper, and the reproducibility suites. The earlier v0.1.0 implementation is preserved on [archive/v0.1.0](https://github.com/rancheng/memcompile/tree/archive/v0.1.0).
+The `main` branch contains **v0.3.0** (26 unit & contract tests passing with zero mandatory third-party dependencies in bare mode), the updated paper, and the reproducibility suites. Earlier releases are preserved on git history (`v0.2.0.dev0` and `archive/v0.1.0`).
 
-The development library and the experimental systems in the paper have distinct evaluation records. In particular, the library's development measurement is separate from the preregistered comparison of multi-step reading against matched controls.
+## Quickstart: Bounded-Reader Infinite Context (v0.3.0)
+
+```python
+from memcompile import (
+    AdaptiveNavigator,
+    ExtractiveBridge,
+    InfiniteContext,
+    Memory,
+    OpenAIChatClient,
+    PromptBudget,
+)
+
+mem = Memory("history.sqlite")
+nav_llm = OpenAIChatClient("https://api.example.com/v1", "gpt-6.2-sol", api_key="...")
+edge_llm = OpenAIChatClient("https://api.example.com/v1", "gpt-5.4-nano", api_key="...")
+
+ctx = InfiniteContext(
+    mem,
+    reader=edge_llm,
+    navigator=AdaptiveNavigator(nav_llm),
+    bridge=ExtractiveBridge(nav_llm, budget=PromptBudget(max_reader_tokens=800)),
+    max_reader_tokens=800,
+)
+
+# Zero-LLM O(N) deterministic structural compilation (~1.21M tok/s in batch mode)
+ctx.append("CHANGE: billing-api connection_timeout updated from 30s -> 90s", thread="ops")
+ctx.append("Step 1: deployed billing-api v2.4\nResult: healthy", thread="ops")
+
+# Reader sees ONLY provenance-verified verbatim excerpts <= 800 tokens
+result = ctx.ask("What is the active billing-api connection_timeout?", mode="bridge", return_trace=True)
+print(result.answer, result.reader_prompt_tokens, result.ledger.by_stage())
+```
 
 ## Installation
 

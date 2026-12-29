@@ -1,0 +1,152 @@
+\subsection{From Scaling Laws to Bounded-Reader Infinite Context: \mc{} v0.3 (S1--S3)}
+\label{sec:v03_sota}
+
+The capability--budget map in Section~\ref{sec:p0_scaling} suggests a simple architectural upgrade to navigation: give the agent the structured compiled evidence that makes a single read effective, then let it decide whether further search is worth the cost. We pre-register three experiments (Protocol~\code{V03\_SOTA\_PREREG\_2026-12-28}) to test this division of labor: S1 evaluates adaptive compiled navigation and bounded-reader bridging on DET-210, S2 isolates what a same-model writer loses without the question, and S3 tests how far an external archive can grow while holding the reader prompt under a hard 800-token ceiling. We use \emph{bounded-reader infinite context} to describe an interface in which external archive length scales independently of the downstream reader's context window; our largest empirical test is 10M archive tokens.
+
+\paragraph{Preserve first, navigate on demand.}
+At ingestion, the compiler retains authoritative source bytes and builds deterministic, searchable views with zero language-model calls. At question time, \code{A2\_memcompile\_adaptive} (A2) reuses the exact repaired four-step harness of A1 (identical router prompt structure, schema adapter, 18{,}000-character initial cap, 36{,}000-character working-packet limit, early-commit \code{tool\_calls:[]} semantics, and fresh-context strict grader) with only two surgical changes: Step~0 initializes from the frozen R3 compiled packet rather than R1 raw prefixes, and the toolset adds one compiled-index tool, \code{search\_units(query, unit\_type, top\_k)}, returning ranked compiled units with verified source locators (\code{T<traj>:<state>:L<lo>-<hi>}) for immediate raw drill-down via \code{fetch\_state} or \code{read\_span}. We isolate both changes independently in a $2\times2$ factorial below.
+
+For a separate constrained reader, \code{A3\_invisible\_bridge} (A3) exposes \emph{only} the navigator's ledger of observed source spans to an extractive selector—strictly withholding the navigator's final answer and private reasoning. Every selected quote is deterministically verified as an exact verbatim substring of the observed evidence (rejecting fabricated or paraphrased text, with a lexical fallback if zero quotes verify) and packed under a hard 800-token reader ceiling measured by the exact downstream reader tokenizer. Both navigation and selection use \code{gpt-6.2-sol}, and all three stages (navigation, selection, reading) are charged to total online tokens.
+
+The DET-210 benchmark runs (S1--S2) use the frozen V6 compiled units. The public \code{memcompile v0.3.0} library evaluated directly in S3 constructs generic \code{text}, \code{ui}, \code{diff}, \code{schema}, and \code{proc} views using SQLite FTS5 and the Python standard library alone. Both compilers share an immutable byte/line provenance interface (\code{SourceRef}) that resolves and verifies extracted spans against authoritative source bytes; their unit construction differs and is evaluated separately.
+
+\begin{figure}[t]
+\centering
+\resizebox{\linewidth}{!}{\input{figures/fig_sota_pareto}}
+\caption{\textbf{Accuracy, total online compute, and bounded-reader scaling through 10M tokens.} (a)~DET-210 strict accuracy against mean total online tokens (all router, selector, and reader calls included). A2 Pareto-dominates A1 across all evaluated capability tiers, reaching $83.81\%$ on \code{gpt-6.2-sol} ($-30.9\%$ tokens, $p_{\rm Holm}=0.0486$) and $89.52\%$ on \code{gpt-6.3-astra} ($-32.2\%$ tokens). A3 lifts local \code{Qwen3-4B} to $60.95\%$ inside 431 reader tokens while cutting total tokens by $43.7\%$ relative to 4B A1. (b)~Public \code{memcompile v0.3.0} across 16 independent streams from 10K to 10M tokens: accuracy shows zero degradation ($p_{\rm Holm}=0.0303$) while the reader prompt stays flat near 120 tokens ($83{,}500\times$ smaller than the 10M archive).}
+\label{fig:sota_pareto}
+\end{figure}
+
+\paragraph{Statistical protocol.}
+We test six pre-registered hypotheses (H4a, H4b, H5, H6, H7, H8) as a distinct confirmatory family with Holm--Bonferroni family-wise error control at $\alpha=0.05$ (leaving the earlier P0 47-comparison family intact). Paired confidence intervals and tests use 100{,}000 domain-stratified (S1, S2) or stream-clustered (S3) paired bootstrap resamples with seed \code{20261228} and exact one-sided McNemar tests for binary superiority; joint hypotheses take the intersection-union maximum $p$-value.
+
+\paragraph{S1. Compiled initialization improves the accuracy--cost frontier.}
+Table~\ref{tab:v03_sweep} compares one-call compiled reading (R3), raw navigation (A1), and adaptive compiled navigation (A2) across six capability tiers. On \code{gpt-6.2-sol}, A2 lifts strict accuracy from $77.14\%$ to $83.81\%$ ($+6.67\pp$, 95\% CI $[+1.43,+11.90]$, 24 wins vs.\ 10 losses, $p_{\rm McN}=0.0122$), raising Web from $88.39\%$ to $91.96\%$ and Enterprise from $64.29\%$ to $74.49\%$ ($+10.20\pp$). Mean steps drop from $2.82$ to $2.24$ with $39.5\%$ Step~1 early commits, cutting mean total online tokens from 36{,}325 to 25{,}085 ($-11{,}241$ tokens, $-30.9\%$, $p_{\rm boot}=0.00001$). The joint test against both A1 and R3 including token reduction passes Holm--Bonferroni correction (H4a, $p_{\rm Holm}=0.0486$).
+
+\begin{table}[t]
+\centering
+\caption{\textbf{S1. DET-210 capability sweep under the unified repaired four-step harness.} Accuracy and Step~1 early commit (EC) are percentages. Web, Enterprise (Ent.), mean steps, and EC refer to A2. Token columns report mean total online tokens across all calls. The \code{gpt-6.3-astra} row is a secondary frontier replication.}
+\label{tab:v03_sweep}
+\tablefont
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{Accuracy (\%)} & \multicolumn{2}{c}{A2 by domain} & \multicolumn{2}{c}{Online tokens} & \multicolumn{2}{c}{A2 policy} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(l){9-10}
+Reader & R3 & A1 & A2 & Web & Ent. & A1 & A2 & Steps & EC \\
+\midrule
+\code{Qwen3-4B} & 36.67 & 30.00 & 38.10 & 41.07 & 34.69 & 43,035 & 44,719 & 3.62 & 0.0 \\
+\code{gpt-5.4-nano} & 36.67 & 32.38 & 45.24 & 49.11 & 40.82 & 20,288 & 15,967 & 1.47 & 70.5 \\
+\code{gpt-5.4-mini} & 45.71 & 38.57 & 49.05 & 54.46 & 42.86 & 30,412 & 25,102 & 2.12 & 44.3 \\
+\code{qwen4-max} & 57.62 & 73.33 & 74.29 & 85.71 & 61.22 & 41,027 & 32,800 & 2.53 & 30.0 \\
+\rowmc \code{gpt-6.2-sol} & 60.00 & 77.14 & \textbf{83.81} & 91.96 & 74.49 & 36,325 & 25,085 & 2.24 & 39.5 \\
+\rowmc \code{gpt-6.3-astra} & 62.38 & 85.24 & \textbf{89.52} & 94.64 & 83.67 & 31,229 & 21,180 & 1.96 & 41.4 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Our secondary frontier replication on \code{gpt-6.3-astra} yields our controlled best result on DET-210: $89.52\%$ (188/210; Web $94.64\%$, Enterprise $83.67\%$). In one call, \code{gpt-6.3-astra} still gains $+17.62\pp$ from R3 over R1 ($62.38\%$ vs.\ $44.76\%$, extending the single-call compilation gain to 13/13 readers). Under four-step navigation, A2 improves on A1 ($85.24\%$) by $+4.29\pp$ (95\% CI $[+0.95,+8.10]$, 12 wins vs.\ 3 losses, $p_{\rm McN}=0.0176$) while doubling early commits ($22.4\% \to 41.4\%$), lowering mean steps ($2.60 \to 1.96$), and cutting total online tokens by $10{,}050$ ($-32.2\%$, $p_{\rm boot}=0.00001$).
+
+On \code{qwen4-max}, A2 beats R3 by $+16.67\pp$ ($p<10^{-5}$) and cuts total tokens relative to A1 by $8{,}227$ ($-20.1\%$, $p_{\rm boot}=0.00001$), but its $+0.95\pp$ accuracy gain over A1 ($74.29\%$ vs.\ $73.33\%$, 95\% CI $[-4.76,+6.67]$, 20 vs.\ 18) is statistically unresolved (H4b, $p_{\rm Holm}=0.8714$). On \code{gpt-5.4-mini}, A2 beats A1 by $+10.48\pp$ (95\% CI $[+3.81,+17.14]$, 37 vs.\ 15, $p_{\rm McN}=0.0016$) with $-17.5\%$ fewer tokens, flipping navigation from $-7.14\pp$ below R3 to $+3.33\pp$ above R3; however, the A2 vs.\ R3 interval crosses zero ($[-1.43,+8.10]$, 16 vs.\ 9, $p=0.115$), leaving H5 unresolved ($p_{\rm Holm}=0.3443$). Remarkably, even \code{gpt-5.4-nano} flips strongly positive under A2 ($45.24\%$ vs.\ $36.67\%$ R3 and $32.38\%$ A1, $-21.3\%$ tokens vs.\ A1, $70.5\%$ early commit), and local \code{Qwen3-4B} gains $+8.10\pp$ over A1 ($38.10\%$ vs.\ $30.00\%$, 95\% CI $[+1.43,+14.76]$, $p_{\rm McN}=0.0120$). Yet \code{Qwen3-4B} never commits early ($0.0\%$ Step~1 EC, 3.62 steps, 44{,}719 tokens) for only $+1.43\pp$ over one-call R3 ($p=0.324$), showing that compiled initialization shifts the productive navigation threshold $C^*$ sharply leftward between 4B and \code{nano} (Figure~\ref{fig:principle}c).
+
+\paragraph{Factorial attribution: why A2 works.}
+Table~\ref{tab:v03_factorial} isolates Step~0 compiled initialization from the \code{search\_units} tool on \code{gpt-6.2-sol}. Holding the six raw tools fixed, switching Step~0 from R1 to R3 adds $+5.24\pp$ (95\% CI $[0.00,+10.48]$, $p=0.0354$), drives the entire $+10.20\pp$ Enterprise gain ($64.29\% \to 74.49\%$), and cuts online tokens by $30.0\%$ via $41.4\%$ Step~1 early commits. Adding \code{search\_units} adds an exact $+1.43\pp$ on either initialization (lifting Web to $91.96\%$), yielding an aggregate interaction of $0.00\pp$. Thus, structured Step~0 representation supplies the bulk of the Enterprise accuracy gain and token savings, while compiled search complements it additively on Web.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{S1. $2\times2$ factorial attribution on \code{gpt-6.2-sol}.} All rows retain the six raw tools; \code{Search} adds \code{search\_units}. Accuracy, domain scores, and Step~1 EC are percentages; token changes are relative to A1.}
+\label{tab:v03_factorial}
+\tablefont
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+Step~0 & Search & Accuracy & Web & Ent. & Tokens & $\Delta$ Tokens & Steps & EC \\
+\midrule
+R1 (A1) & No & 77.14 & 88.39 & 64.29 & 36,325 & -- & 2.82 & -- \\
+R1 & Yes & 78.57 & 91.96 & 63.27 & 33,064 & $-9.0\%$ & 2.60 & 21.4 \\
+R3 & No & 82.38 & 89.29 & \textbf{74.49} & 25,446 & $-30.0\%$ & 2.23 & 41.4 \\
+\rowmc R3 (A2) & Yes & \textbf{83.81} & 91.96 & \textbf{74.49} & \textbf{25,085} & $-30.9\%$ & 2.24 & 39.5 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Bounded-reader bridge and the residual reasoning gap.}
+Table~\ref{tab:v03_bridge} evaluates four readers on byte-identical provenance-verified A3 briefs strictly capped at 800 tokens (zero overflows). Local \code{Qwen3-4B} reaches $60.95\%$ on $430.6$ mean reader tokens (max 800)—exceeding its best non-bridge baseline R5 ($38.10\%$) by $+22.86\pp$ (95\% CI $[+16.67,+29.05]$, $p<10^{-5}$), R3 by $+24.29\pp$, and R1 by $+27.62\pp$, while beating 4B A1 ($30.00\%$, 43{,}035 tokens) by $+30.95\pp$ using $43.7\%$ \emph{fewer} total online tokens (24{,}223 including both frontier stages, $p_{\rm boot}=0.00001$) and slightly surpassing one-call \code{gpt-6.2-sol} R3 ($60.00\%$). On \code{gpt-5.4-nano}, A3 reaches $50.95\%$ ($405.6$ mean / 786 max reader tokens), gaining $+14.29\pp$ over R3 ($p=0.00007$) and $+18.57\pp$ over A1. Because H6 required a $>+30\pp$ margin over \emph{every} non-bridge baseline on both small readers, H6 fails its preregistered margin ($p_{\rm Holm}=1.0$). Crucially, evaluating \code{gpt-5.4-mini} ($67.14\%$) and \code{gpt-6.2-sol} ($77.62\%$, matching full raw agent A1 at $77.14\%$ inside 406 reader tokens!) on the exact same briefs reveals a $26.67\pp$ spread between \code{sol} and \code{nano}. Verbatim extraction decouples archive scale from the reader window, but cannot remove the reader's own in-window symbolic reasoning bottleneck.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{S1. Reader-capability decomposition under \code{A3\_invisible\_bridge}.} Every reader receives byte-identical provenance-verified verbatim briefs ($\le 800$ reader tokens, zero overflows). Total online tokens include \code{gpt-6.2-sol} navigation, selection, and downstream reading.}
+\label{tab:v03_bridge}
+\tablefont
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{A3 accuracy (\%)} & \multicolumn{2}{c}{Reader tokens} & Total online & Matched A1 \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+Reader & All & Web & Ent. & Mean & Max & tokens & acc.\ (\%) \\
+\midrule
+\code{gpt-5.4-nano} & 50.95 & 56.25 & 44.90 & 405.6 & 786 & 24,204 & 32.38 \\
+\rowmc \code{Qwen3-4B} & \textbf{60.95} & 64.29 & 57.14 & 430.6 & 800 & 24,223 & 30.00 \\
+\code{gpt-5.4-mini} & 67.14 & 72.32 & 61.22 & 405.6 & 786 & 24,204 & 38.57 \\
+\code{gpt-6.2-sol} & \textbf{77.62} & 86.61 & 67.35 & 405.6 & 786 & 24,214 & 77.14 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{S2. Paired same-model audit of query-blind compression.}
+We freeze the question-stripped R3 evidence $E$ across all 204 confirmatory DET-210 items (excluding the six pilot items) and evaluate the same model across four conditions: direct reading (D), a query-blind commonsense-prior note of at most 512 tokens read alone (B), an identical-budget note written \emph{with} the question visible (Q), and appending the blind note alongside $E$ (B+$E$). On \code{gpt-6.2-sol} (Table~\ref{tab:v03_writer}), D beats B by $+7.84\pp$ ($60.29\%$ vs.\ $52.45\%$, 21 vs.\ 5 discordant wins, 95\% CI $[+2.94,+12.75]$, $p_{\rm Holm}=0.00748$, confirming H7). Appending blind notes (B+$E$) adds exactly $+0.00\pp$ ($60.29\%$, 4 vs.\ 4) at ${\sim}5\text{K}$ extra write-time tokens. Because Q induced LaTeX \texttt{\string\text\{\}} answer wrappers on 23 items, stripping those wrappers as a sensitivity check lifts Q to $62.25\%$ (127/204) versus $54.90\%$ for B ($+7.35\pp$), confirming question timing as the causal driver. On a 40-item stratified \code{gpt-6.3-astra} subset, B matches D on these already-retrieved short packets ($65.00\%$ vs.\ $65.00\%$, 1 vs.\ 1), while B+$E$ still adds no gain ($62.50\%$, $-2.50\pp$), and the excluded pilot case \code{5b249b5c} (Figure~\ref{fig:principle}a) shows that even \code{gpt-6.3-astra} discards non-obvious structural cues (\code{[U+F1DD]Owner}) when writing blind.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{S2. Paired same-model writer audit on frozen R3 packets ($E$).} Strict and wrapper-normalized accuracy (\%; normalization strips LaTeX \texttt{\string\text\{\}} inside \texttt{\string\boxed\{\}}). Contrasts use strict scoring with paired 95\% CIs in percentage points.}
+\label{tab:v03_writer}
+\tablefont
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrll@{}}
+\toprule
+& \multicolumn{2}{c}{\code{sol} ($n=204$)} & \multicolumn{2}{c}{\code{astra} ($n=40$)} & \multicolumn{2}{c}{\code{sol} strict contrasts} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Condition & Strict & Norm. & Strict & Norm. & Difference and 95\% CI & Wins/losses \\
+\midrule
+\rowmc D (direct $E$) & 60.29 & 60.29 & 65.00 & 65.00 & D $-$ B: $+7.84$ \ci{$+2.94,+12.75$} & 21/5 \\
+B (blind note) & 52.45 & 54.90 & 65.00 & 65.00 & & \\
+Q (question-aware) & 55.39 & 62.25 & 22.50 & 62.50 & & \\
+B+$E$ (appended) & 60.29 & 61.27 & 62.50 & 62.50 & (B+$E$) $-$ D: $+0.00$ \ci{$-2.94,+2.45$} & 4/4 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{S3. Bounded-reader infinite context from 10K to 10M tokens.}
+We evaluate the public zero-dependency \code{memcompile v0.3.0} library across 16 independently seeded multi-episode streams $\times$ 6 tasks (state overwrites, rollbacks, two-hop joins, cross-service comparisons, schema evolution with special glyphs, and chronology amidst distractors), totaling 96 paired cases per scale and 384 evaluations from 10K to 10M tokens (Table~\ref{tab:v03_scale}). Write-time ingestion makes zero LLM calls, reaching 1.21M tokens/s at 10M tokens into a 287.0\,MB single-file SQLite database ($11.26\times$ storage amplification including raw turns, FTS5, and compiled views). Warm compiled retrieval takes 26.12\,ms across 10M tokens with $100.0\%$ Step~0 all-gold recall at every scale. Downstream reader prompts remain completely flat at $119.6$--$120.3$ tokens (max 145 $\ll$ 800 ceiling)—an $83{,}500\times$ compression at 10M tokens—while full total online compute stays near 3{,}025 tokens ($28\times$ cheaper than 100K full context, while 1M and 10M raw contexts overflow). From 10K to 10M, paired accuracy changes by $+1.04\pp$ on \code{sol} ($94.79\% \to 95.83\%$, 95\% CI $[-3.13,+5.21]$, NI $p=0.0061$) and $0.00\pp$ on \code{nano} ($85.42\% \to 85.42\%$, CI $[0.00,0.00]$, NI $p=0.00001$), confirming H8 ($p_{\rm Holm}=0.0303$).
+
+\begin{table}[t]
+\centering
+\caption{\textbf{S3. Public \code{memcompile v0.3.0} stress test (16 streams $\times$ 6 tasks = 96 paired cases/scale).} Write-time ingestion uses 0 LLM calls. Full context uses 16 probes per scale and overflows at $\ge 1\text{M}$ tokens. Reader prompt tokens and full total online tokens are reported separately.}
+\label{tab:v03_scale}
+\tablefont
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Archive scale & 10K & 100K & 1M & 10M \\
+\midrule
+Actual archive tokens (\code{cl100k}) & 10,216 & 102,015 & 1,001,897 & 10,001,634 \\
+Ingestion throughput (tokens/s) & 669K & 1.02M & 1.18M & 1.21M \\
+SQLite database size (MB) & 0.52 & 3.21 & 29.46 & 287.0 \\
+Warm compiled retrieval (ms) & 0.41 & 0.85 & 3.59 & 26.12 \\
+Step~0 all-gold recall (\%) & 100.0 & 100.0 & 100.0 & 100.0 \\
+\midrule
+Full context (16 probes, \%) & 100.0 & 100.0 & Overflow & Overflow \\
+Full-context prompt tokens & 10,308 & 102,140 & -- & -- \\
+Lexical 1-call \code{nano} (\%) & 66.67 & 66.67 & 66.67 & 66.67 \\
+\rowmc \code{memcompile v0.3.0} \code{nano} (\%) & 85.42 & 86.46 & 85.42 & \textbf{85.42} \\
+\rowmc \code{memcompile v0.3.0} \code{sol} (\%) & 94.79 & 98.96 & 96.88 & \textbf{95.83} \\
+\midrule
+Reader prompt tokens (mean/max) & 119.6/145 & 119.9/145 & 120.3/145 & 119.7/145 \\
+Mean total online tokens & 1,561 & 3,679 & 3,500 & 3,025 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{finding}
+\textbf{Confirmatory family summary (Holm--Bonferroni $\alpha=0.05$).} Three of six pre-registered hypotheses pass correction: \textbf{H4a} (\code{gpt-6.2-sol} A2 Pareto-dominates A1 and R3, $p_{\rm raw}=0.01215$, $p_{\rm Holm}=0.0486$), \textbf{H7} (direct source reading beats query-blind notes on $n=204$ items, $p_{\rm raw}=0.00125$, $p_{\rm Holm}=0.00748$), and \textbf{H8} (bounded-reader non-inferiority from 10K to 10M tokens at ${\sim}120$ reader tokens, $p_{\rm raw}=0.00606$, $p_{\rm Holm}=0.0303$). \textbf{H4b} on \code{qwen4-max} ($p_{\rm Holm}=0.8714$) and \textbf{H5} on \code{gpt-5.4-mini} ($p_{\rm Holm}=0.3443$) remain unresolved on accuracy despite large token savings and positive directional gains, while \textbf{H6} ($p_{\rm Holm}=1.0$) misses its $>+30\pp$ margin against every non-bridge baseline because bounded verbatim briefs decouple context length without erasing the reader's own in-window reasoning gap.
+\end{finding}

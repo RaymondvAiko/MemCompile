@@ -30,6 +30,15 @@ Three questions organise the study.
   \item \textbf{Compute allocation.} When should a system prepare evidence in advance, and when is it worth paying for compression after seeing the question?
 \end{enumerate}
 
+A writer that has yet to see the question must guess which details will matter. In a held-out pilot example (\code{5b249b5c}), a frontier model summarized a form as ``12 fields, 0 required'' and discarded the icon glyph \code{[U+F1DD]Owner} that let the exact same model answer \code{Owner} directly once the question arrived. This suggests a simple division of labor for long-horizon memory: preserve evidence deterministically before the question arrives, allocate adaptive reasoning once the question is known, and bound the reader's input with excerpts verified against their sources. Figure~\ref{fig:principle} connects this failure mode to the \mc{} v0.3 architecture and to how reader capability $C$ and online budget $B$ jointly govern the optimal memory policy.
+
+\begin{figure}[t]
+\centering
+\resizebox{\linewidth}{!}{\input{figures/fig_principle_mechanism}}
+\caption{\textbf{When should an agent decide what matters?} (a)~A query-blind note loses the decisive field cue in pilot item \code{5b249b5c}; our paired audit (S2) estimates the cost of query-blind notes across 204 separate items ($p_{\rm Holm}=0.0075$). (b)~\mc{} v0.3 preserves source-linked evidence at zero write-time LLM cost, then navigates and selects verbatim excerpts once the question arrives. (c)~Reader capability $C$ and online budget $B$ jointly govern when adaptive navigation improves on a single compiled read, with compiled initialization shifting the crossover $C^*$ sharply leftward.}
+\label{fig:principle}
+\end{figure}
+
 \paragraph{Setting and exposure.}
 We study question answering over agent execution logs with \lme{}~\citep{longmemevalv2}. Two archives each contain 100 trajectories recorded in enterprise and web applications~\citep{drouin2024workarena,zhou2024webarena}, with 145\,MB of accessibility trees in all and 422 questions about observations, action effects and procedures. We use 120 development questions and a fixed evaluation split of 302, which we call Locked-302. The original study compares a frontier model with an open-weight 4-billion-parameter reader that runs on one consumer GPU.
 
@@ -77,4 +86,5 @@ The pre-registered sweep broadens the reader comparison on these same archives. 
 (ii) A two-reader study of ten memory and retrieval designs on agent logs, together with \mc{}, its coverage guarantee, component ablations and an analysis of where questions are lost (Section~\ref{sec:dissect}).
 (iii) A fixed-window comparison of one-shot and multi-step reading at explicit token budgets, an analysis of five attempts to improve retrieval by writing before the question arrives (Section~\ref{sec:beyond_lme}), and an equal-controller study of query-conditioned compression.
 (iv) Audits of the grader, interface and answer-format confounds, the evidence requirements of the questions, and the cost of constructing questions that require a genuine bridge between threads (Appendices~\ref{app:failures} and~\ref{app:postdec}).
-(v) A release containing the frozen research code, one row per arm and question, the scripts that rebuild every figure, and a library whose bare tier has no third-party dependencies.
+(v) \mc{} v0.3 and three pre-registered evaluations (S1--S3, Section~\ref{sec:v03_sota}) showing that compiled initialization plus verbatim bridging Pareto-dominates raw navigation on DET-210 ($83.81\%$ on \code{gpt-6.2-sol} at $-30.9\%$ tokens, $p_{\rm Holm}=0.0486$; $89.52\%$ on \code{gpt-6.3-astra} at $-32.2\%$ tokens; $60.95\%$ on local 4B at 431 reader tokens) and sustains a flat ${\sim}120$-token reader window through 10M archive tokens in our zero-dependency public library ($p_{\rm Holm}=0.0303$).
+(vi) A release containing the frozen research code, one row per arm and question, the scripts that rebuild every figure, and the public \code{memcompile v0.3.0} library.

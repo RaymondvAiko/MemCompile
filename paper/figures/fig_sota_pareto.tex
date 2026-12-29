@@ -1,0 +1,241 @@
+% Hero empirical figure:
+% (a) DET-210 Accuracy vs Mean Total Online Tokens Pareto Frontier (strict zero-judge)
+% (b) Bounded-Reader Infinite Context Scaling from 10K -> 10M Archive Tokens (public memcompile v0.3.0)
+\begin{tikzpicture}
+
+% ===========================================================================
+% PANEL (a): DET-210 Pareto Frontier (Total Online Tokens vs Strict Accuracy)
+% ===========================================================================
+\begin{axis}[
+  name=pa, mc,
+  width=9.2cm, height=6.5cm,
+  xmode=log,
+  xmin=3200, xmax=58000,
+  ymin=23, ymax=96,
+  xtick={4000, 10000, 20000, 40000},
+  xticklabels={4k, 10k, 20k, 40k},
+  ytick={30, 40, 50, 60, 70, 80, 90},
+  xlabel={Mean total online tokens / question (log scale; all calls included)},
+  ylabel={DET-210 strict accuracy (\%)},
+  ymajorgrids, xmajorgrids,
+  title={\panel{a}\;\;DET-210 Pareto frontier: accuracy vs.\ total online compute},
+  title style={at={(rel axis cs:0,1.15)}, anchor=south west},
+  legend columns=3,
+  legend style={
+    at={(0.0,1.02)}, anchor=south west,
+    font=\tiny\sffamily, draw=none, fill=none,
+    inner sep=0.5pt, column sep=4pt, row sep=-1pt
+  },
+]
+  % R1 raw prefix (1-call)
+  \addplot[only marks, mark=o, mark size=2.1pt, color=base, line width=0.9pt] coordinates {
+    (11712, 33.33)  % 4B
+    (10670, 31.90)  % nano
+    (10671, 39.05)  % mini
+    (11733, 50.48)  % qwen4-max
+    (10680, 45.71)  % sol
+    (10530, 44.76)  % astra
+  };
+  \addlegendentry{R1 prefix}
+
+  % R3 MemCompile-A (1-call)
+  \addplot[only marks, mark=*, mark size=2.2pt, color=mcblue] coordinates {
+    (5036,  36.67)  % 4B
+    (4571,  36.67)  % nano
+    (4572,  45.71)  % mini
+    (5064,  57.62)  % qwen4-max
+    (4592,  60.00)  % sol
+    (4577,  62.38)  % astra
+  };
+  \addlegendentry{R3 compiled}
+
+  % A1 Repaired Raw Agent (4-step)
+  \addplot[only marks, mark=triangle*, mark size=2.5pt, color=mcorange] coordinates {
+    (43035, 30.00)  % 4B
+    (20288, 32.38)  % nano
+    (30412, 38.57)  % mini
+    (41027, 73.33)  % qwen4-max
+    (36325, 77.14)  % sol
+    (31229, 85.24)  % astra
+  };
+  \addlegendentry{A1 raw agent}
+
+  % A2 MemCompile v0.3 Adaptive (4-step)
+  \addplot[only marks, mark=diamond*, mark size=2.8pt, color=mcaqua!85!black] coordinates {
+    (15967, 45.24)  % nano
+    (25102, 49.05)  % mini
+    (32800, 74.29)  % qwen4-max
+    (25085, 83.81)  % sol
+    (21180, 89.52)  % astra
+  };
+  \addlegendentry{A2 MemCompile v0.3}
+
+  % A3 Invisible Bridge (<=800 reader tokens, full nav+sel+reader total tokens plotted!)
+  \addplot[only marks, mark=square*, mark size=2.3pt, color=mcblue!85!black, mark options={draw=ink, line width=0.45pt}] coordinates {
+    (24223, 60.95)  % 4B (431 reader tok)
+    (24204, 50.95)  % nano (406 reader tok)
+    (24204, 67.14)  % mini (406 reader tok)
+    (24214, 77.62)  % sol (406 reader tok)
+  };
+  \addlegendentry{A3 bridge ($\le$800 r-tok)}
+
+  % Nondominated Pareto frontier curve (R3 astra -> A2 astra)
+  \addplot[mcaqua!75!black, densely dashed, line width=0.8pt] coordinates {
+    (4577, 62.38)
+    (21180, 89.52)
+  };
+
+  % Paired Pareto improvement arrows (A1 -> A2)
+  \draw[-{Stealth[length=4pt,width=3pt]}, mcaqua!80!black, line width=0.95pt] (axis cs:31229, 85.24) -- (axis cs:22150, 89.20);
+  \draw[-{Stealth[length=4pt,width=3pt]}, mcaqua!80!black, line width=0.95pt] (axis cs:36325, 77.14) -- (axis cs:26100, 83.35);
+  \draw[-{Stealth[length=4pt,width=3pt]}, mcaqua!80!black, line width=0.75pt] (axis cs:41027, 73.33) -- (axis cs:33900, 74.20);
+  \draw[-{Stealth[length=4pt,width=3pt]}, mcaqua!80!black, line width=0.85pt] (axis cs:30412, 38.57) -- (axis cs:25650, 48.35);
+  \draw[-{Stealth[length=4pt,width=3pt]}, mcaqua!80!black, line width=0.85pt] (axis cs:20288, 32.38) -- (axis cs:16450, 44.35);
+
+  % 4B A1 -> A3 bridge jump arrow (both higher accuracy AND 44% fewer total tokens!)
+  \draw[-{Stealth[length=4pt,width=3pt]}, mcblue, densely dotted, line width=0.9pt] (axis cs:43035, 30.00) -- (axis cs:25050, 59.85);
+
+  % Clean, completely non-overlapping direct annotations
+  \node[lab, anchor=south east, text=mcaqua!70!black] at (axis cs:20300, 89.4) {\textbf{astra A2: 89.5\%} ($-$32\% tok)};
+  \node[lab, anchor=west, text=mcorange] at (axis cs:32300, 85.4) {astra A1 (85.2\%)};
+
+  \node[lab, anchor=east, text=mcaqua!70!black, fill=white, fill opacity=0.88, text opacity=1, inner sep=0.8pt] at (axis cs:23400, 84.3) {\textbf{sol A2: 83.8\%} ($p_{\rm Holm}\!=\!.049$)};
+  \node[lab, anchor=west, text=mcorange] at (axis cs:37400, 77.6) {sol A1 (77.1\%)};
+
+  \node[lab, anchor=north west, text=ink2] at (axis cs:34200, 72.5) {\tiny q4-max A2/A1};
+
+  \node[lab, anchor=east, text=mcblue!85!black, fill=white, fill opacity=0.88, text opacity=1, inner sep=0.6pt] at (axis cs:23100, 77.6) {\tiny sol A3 (77.6\%, 406 r-tok)};
+  \node[lab, anchor=east, text=mcblue!85!black] at (axis cs:23100, 67.1) {\tiny mini A3 (67.1\%)};
+  \node[lab, anchor=east, text=mcblue!85!black] at (axis cs:23100, 60.8) {\textbf{4B A3: 61.0\%} (431 r-tok)};
+  \node[lab, anchor=west, text=mcblue] at (axis cs:34200, 45.5) {\tiny 4B: +31.0\,pp,};
+  \node[lab, anchor=west, text=mcblue] at (axis cs:34200, 42.2) {\tiny $-$44\% tok};
+
+  \node[lab, anchor=south west, text=mcaqua!70!black] at (axis cs:25800, 49.0) {\tiny mini A2 (49.1\%)};
+  \node[lab, anchor=south, text=mcaqua!70!black] at (axis cs:15967, 46.8) {\tiny nano A2 (45.2\%)};
+  \node[lab, anchor=north, text=mcorange] at (axis cs:43035, 28.6) {\tiny 4B A1 (30.0\%)};
+  \node[lab, anchor=south, text=mcblue] at (axis cs:4650, 64.2) {\tiny astra R3 (62.4\%)};
+  \node[lab, anchor=north, text=mcblue] at (axis cs:5250, 35.0) {\tiny 4B/nano R3 (36.7\%)};
+  \node[lab, anchor=north, text=base] at (axis cs:11100, 30.8) {\tiny R1 prefix};
+\end{axis}
+
+% ===========================================================================
+% PANEL (b) UPPER: Exp S3 Accuracy from 10K -> 10M Archive Tokens
+% ===========================================================================
+\begin{axis}[
+  name=pb_top, mc,
+  at={($(pa.north east)+(1.35cm,0)$)}, anchor=north west,
+  width=7.1cm, height=3.35cm,
+  xmode=log,
+  xmin=6500, xmax=16000000,
+  ymin=52, ymax=105,
+  xtick={10000, 100000, 1000000, 10000000},
+  xticklabels={},
+  ytick={60, 70, 80, 90, 100},
+  ylabel={QA accuracy (\%)},
+  ymajorgrids, xmajorgrids,
+  title={\panel{b}\;\;S3: 10K $\rightarrow$ 10M tokens (public \texttt{v0.3.0})},
+  title style={at={(rel axis cs:0,1.29)}, anchor=south west},
+  legend columns=2,
+  legend style={
+    at={(0.0,1.03)}, anchor=south west,
+    font=\tiny\sffamily, draw=none, fill=none,
+    inner sep=0.5pt, column sep=4pt, row sep=-1pt
+  },
+]
+  % -5 pp noninferiority reference bands
+  \fill[mcaquaL!55] (axis cs:10000, 89.79) rectangle (axis cs:10000000, 94.79);
+  \fill[mcblueL!55] (axis cs:10000, 80.42) rectangle (axis cs:10000000, 85.42);
+
+  % MemCompile v0.3 (sol bounded reader)
+  \addplot[mcaqua!85!black, mark=diamond*, mark size=2.3pt, line width=1.15pt,
+    error bars/.cd, y dir=both, y explicit] coordinates {
+    (10000,    94.79) +- (0, 3.13)
+    (100000,   98.96) +- (0, 1.04)
+    (1000000,  96.88) +- (0, 2.08)
+    (10000000, 95.83) +- (0, 3.13)
+  };
+  \addlegendentry{v0.3 \texttt{sol} (95.8\%)}
+
+  % MemCompile v0.3 (nano bounded reader)
+  \addplot[mcblue, mark=square*, mark size=2.0pt, line width=1.15pt] coordinates {
+    (10000,    85.42)
+    (100000,   86.46)
+    (1000000,  85.42)
+    (10000000, 85.42)
+  };
+  \addlegendentry{v0.3 \texttt{nano} (85.4\%)}
+
+  % Lexical 1-call control (nano)
+  \addplot[base, mark=o, mark size=1.9pt, densely dashed, line width=0.9pt] coordinates {
+    (10000,    66.67)
+    (100000,   66.67)
+    (1000000,  66.67)
+    (10000000, 66.67)
+  };
+  \addlegendentry{Lexical 1-call (66.7\%)}
+
+  % Full context evaluated (10K, 100K) + explicit overflow marks at 1M, 10M
+  \addplot[mcorange, mark=triangle*, mark size=2.2pt, line width=0.9pt] coordinates {
+    (10000,  100.0)
+    (100000, 100.0)
+  };
+  \addlegendentry{Full ctx (overflow $\ge$1M)}
+  \addplot[only marks, mark=x, mark size=3.2pt, color=mcorange, line width=1.2pt] coordinates {
+    (1000000,  56.0)
+    (10000000, 56.0)
+  };
+  \node[lab, text=mcorange, anchor=south] at (axis cs:3160000, 56.8) {\tiny context overflow};
+  \node[lab, text=mcaqua!75!black, anchor=center] at (axis cs:316000, 75.5) {\tiny 10M vs.\ 10K NI: $p_{\rm Holm}\!=\!.030$};
+\end{axis}
+
+% ===========================================================================
+% PANEL (b) LOWER: Reader Prompt Tokens (Flat 120 tok vs 10M Raw Context!)
+% ===========================================================================
+\begin{axis}[
+  name=pb_bot, mc,
+  at={($(pb_top.south west)+(0,-0.40cm)$)}, anchor=north west,
+  width=7.1cm, height=2.95cm,
+  xmode=log, ymode=log,
+  xmin=6500, xmax=16000000,
+  ymin=1.5, ymax=40000000,
+  xtick={10000, 100000, 1000000, 10000000},
+  xticklabels={10K, 100K, 1M, 10M},
+  ytick={100, 1000, 100000, 10000000},
+  yticklabels={100, 1k, 100k, 10M},
+  xlabel={External archive length (tokens, log scale)},
+  ylabel={Tokens (log)},
+  ymajorgrids, xmajorgrids,
+]
+  % Hard 800-token ceiling
+  \draw[ink2, densely dashed, line width=0.6pt] (axis cs:6500, 800) -- (axis cs:16000000, 800);
+  \node[lab, anchor=south east, text=ink2] at (axis cs:14500000, 850) {\tiny 800-tok ceiling};
+
+  % Full context input scaling diagonally
+  \addplot[mcorange, mark=triangle*, mark size=2.0pt, line width=1.0pt] coordinates {
+    (10000,    10308)
+    (100000,   102140)
+    (1000000,  1001897)
+    (10000000, 10001634)
+  };
+  \node[lab, text=mcorange, anchor=south east] at (axis cs:6000000, 4500000) {\tiny Raw full context};
+
+  % Total online tokens (nav + sel + reader)
+  \addplot[ink2, mark=o, mark size=1.6pt, densely dotted, line width=0.8pt] coordinates {
+    (10000,    1561)
+    (100000,   3679)
+    (1000000,  3500)
+    (10000000, 3025)
+  };
+  \node[lab, text=ink2, anchor=south] at (axis cs:550000, 8500) {\tiny Total online ($\sim$3k)};
+
+  % Bounded reader prompt tokens (flat ~120 tok, max 145!)
+  \addplot[mcblue, mark=square*, mark size=2.1pt, line width=1.2pt] coordinates {
+    (10000,    119.6)
+    (100000,   119.9)
+    (1000000,  120.3)
+    (10000000, 119.7)
+  };
+  \node[lab, text=mcblue, anchor=center, fill=white, fill opacity=0.9, text opacity=1, inner sep=0.6pt] at (axis cs:320000, 14) {\textbf{v0.3 reader: 120 tok} (83{,}500$\times$)};
+\end{axis}
+
+\end{tikzpicture}

@@ -1,19 +1,36 @@
-"""Append-only memory with bare and local A2 profiles."""
+"""Append-only source-preserving memory with deterministic compilation and bounded-reader infinite context."""
 import os
 import warnings
 from pathlib import Path
+from typing import Iterable
 
+from .bridge import BriefSpan, ExtractiveBridge, VerifiedBrief
+from .budget import CallableTokenCounter, CharDiv4Counter, PromptBudget, TokenCounter, UsageEntry, UsageLedger, UTF8ByteCounter
+from .compiler import COMPILER_VERSION, CompiledUnit, CompilerConfig, DeterministicCompiler, SourceRecord
 from .factory import DEFAULTS, TOP_N, resolve, local
 from .framing import Bare, framing, pack
+from .infinite import AnswerResult, InfiniteContext
+from .navigator import AdaptiveNavigator, ChatBackend, NavigationConfig, NavigationResult, NavigationStep, OpenAIChatClient
+from .provenance import SourceRef
 from .reader import CPUReader, HTTPReader, dispatch
 from .store import Store, xdg
+from .tools import MemoryToolbox, ObservedSpan
 from .types import (Answer, BudgetExceededError, CapabilityError, Context,
                     IdempotencyConflictError, Message, Reader, Request, Trace, Usage)
+from .units import UnitStore
 
-__version__ = "0.2.0.dev0"
+__version__ = "0.3.0"
 
-__all__ = ["Memory", "Answer", "Context", "Message", "Reader", "HTTPReader", "Request", "Trace", "Usage",
-           "BudgetExceededError", "CapabilityError", "IdempotencyConflictError"]
+__all__ = [
+    "Memory", "Answer", "Context", "Message", "Reader", "HTTPReader", "Request", "Trace", "Usage",
+    "BudgetExceededError", "CapabilityError", "IdempotencyConflictError",
+    "InfiniteContext", "AnswerResult", "DeterministicCompiler", "CompilerConfig", "CompiledUnit",
+    "SourceRecord", "SourceRef", "AdaptiveNavigator", "NavigationConfig", "NavigationResult",
+    "NavigationStep", "OpenAIChatClient", "ChatBackend", "ExtractiveBridge", "BriefSpan",
+    "VerifiedBrief", "PromptBudget", "TokenCounter", "UTF8ByteCounter", "CharDiv4Counter",
+    "CallableTokenCounter", "UsageLedger", "UsageEntry", "MemoryToolbox", "ObservedSpan",
+    "UnitStore", "COMPILER_VERSION",
+]
 
 
 def _positive(limit):
@@ -74,6 +91,8 @@ class Memory:
         if path is None:
             path = os.getenv("MEMCOMPILE_DB_PATH") or xdg("DATA", ".local/share") / "memory-v2.sqlite"
         self._store = Store(path, namespace)
+        self._unit_store: UnitStore | None = None
+        self._navigator: AdaptiveNavigator | None = None
         if self._retrieval is None:
             self._manifest, self._hash = resolve(self._store.fts)
         elif not self._store.fts:
@@ -130,6 +149,59 @@ class Memory:
         if not all(v is None or isinstance(v, str) for v in (id, parent, key)):
             raise TypeError("ID, parent and key must be strings when supplied")
         return self._store.append(text, id, thread, parent, title, role, key)
+
+    def enable_compilation(
+        self,
+        *,
+        views: tuple[str, ...] = ("text", "ui", "diff", "schema", "proc"),
+        backfill: bool = False,
+        target_text_bytes: int = 1536,
+    ) -> int:
+        """Enable additive deterministic source-preserving view compilation (0 LLM calls)."""
+        cfg = CompilerConfig(views=tuple(views), target_text_bytes=target_text_bytes)
+        self._unit_store = UnitStore(self._store, cfg)
+        return self._unit_store.backfill() if backfill else 0
+
+    def ingest(
+        self,
+        text: str,
+        *,
+        id: str | None = None,
+        thread: str = "default",
+        parent: str | None = None,
+        title: str = "",
+        role: str = "user",
+        key: str | None = None,
+    ) -> str:
+        """Append a literal turn and compile deterministic views if compilation is enabled."""
+        tid = self.add(text, id=id, thread=thread, parent=parent, title=title, role=role, key=key)
+        if self._unit_store is not None:
+            row = self._store.get_turn(tid)
+            if row is not None:
+                self._unit_store.compile_turn_row(row)
+        return tid
+
+    def ingest_many(self, records: Iterable[dict]) -> list[str]:
+        """Batch-append and deterministically compile records in a single SQLite transaction."""
+        cb = (lambda row: self._unit_store.compile_turn_row(row, in_tx=True)) if self._unit_store is not None else None
+        return self._store.append_batch(records, on_inserted=cb)
+
+    def search_units(self, query: str, *, unit_type: str | None = None, top_k: int = 8) -> list[CompiledUnit]:
+        """Search deterministically compiled views with byte-offset provenance."""
+        if self._unit_store is None:
+            raise CapabilityError("Compilation is not enabled; call enable_compilation() first")
+        return self._unit_store.search(query, unit_type=unit_type, top_k=top_k)
+
+    def resolve(self, ref: SourceRef) -> str:
+        """Resolve a SourceRef back to authoritative verbatim UTF-8 text."""
+        row = self._store.get_turn(ref.record_id)
+        if row is None:
+            raise KeyError(f"Unknown record_id: {ref.record_id}")
+        return ref.resolve(row["body"])
+
+    def configure_navigation(self, navigator: AdaptiveNavigator) -> None:
+        """Attach an adaptive multi-step navigator to this Memory instance."""
+        self._navigator = navigator
 
     def _search(self, query):
         if self._retrieval:

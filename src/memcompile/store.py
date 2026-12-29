@@ -166,3 +166,122 @@ class Store:
             rows = self.db.execute("SELECT * FROM turns WHERE namespace=? ORDER BY seq", (self.ns,))
             scored = [(len(words & terms(t["body"].decode())), t) for t in rows]
             return snapshot, [t for n, t in sorted(scored, key=lambda x: -x[0]) if n]
+
+    def get_turn(self, turn_id):
+        return self.db.execute(
+            "SELECT * FROM turns WHERE namespace=? AND id=?", (self.ns, turn_id)
+        ).fetchone()
+
+    def get_thread(self, thread, limit=40):
+        return list(
+            self.db.execute(
+                "SELECT * FROM turns WHERE namespace=? AND thread=? ORDER BY offset ASC LIMIT ?",
+                (self.ns, thread, max(1, int(limit))),
+            ).fetchall()
+        )
+
+    def grep_turns(self, pattern, *, thread=None, limit=8):
+        needle = pattern.strip()
+        if not needle:
+            return []
+        db, ns = self.db, self.ns
+        lim = max(1, int(limit))
+        # Fast prefilter with FTS5 when available, then exact case-insensitive substring verification
+        tokens = re.findall(r"[^\W_]+", needle.casefold())
+        cand_rows = []
+        if self.fts and tokens:
+            expr = " AND ".join(f'"{t}"' for t in dict.fromkeys(tokens[:12]))
+            t_clause = " AND t.thread=?" if thread else ""
+            params = [expr, ns]
+            if thread:
+                params.append(thread)
+            params.append(max(lim * 10, 64))
+            try:
+                cand_rows = list(
+                    db.execute(
+                        f"""SELECT t.* FROM {self.plain} AS p
+                            JOIN turns AS t ON t.seq = p.rowid
+                            WHERE {self.plain} MATCH ? AND t.namespace=?{t_clause}
+                            ORDER BY t.seq DESC LIMIT ?""",
+                        params,
+                    ).fetchall()
+                )
+            except sqlite3.OperationalError:
+                cand_rows = []
+        if not cand_rows:
+            if thread:
+                cand_rows = list(
+                    db.execute(
+                        "SELECT * FROM turns WHERE namespace=? AND thread=? ORDER BY seq DESC",
+                        (ns, thread),
+                    ).fetchall()
+                )
+            else:
+                cand_rows = list(
+                    db.execute("SELECT * FROM turns WHERE namespace=? ORDER BY seq DESC", (ns,)).fetchall()
+                )
+        cf = needle.casefold()
+        matched = []
+        for r in cand_rows:
+            if cf in r["body"].decode("utf-8", errors="replace").casefold():
+                matched.append(r)
+                if len(matched) >= lim:
+                    break
+        return matched
+
+    def append_batch(self, items, *, on_inserted=None):
+        """Transactionally append many turns (skipping per-turn commit overhead for scale workloads)."""
+        db, ns = self.db, self.ns
+        ids = []
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            offsets = {
+                r[0]: int(r[1])
+                for r in db.execute(
+                    "SELECT thread, max(offset) FROM turns WHERE namespace=? GROUP BY thread", (ns,)
+                ).fetchall()
+            }
+            for item in items:
+                text = item["text"]
+                tid = item.get("id") or uuid4().hex
+                thread = item.get("thread", "default")
+                parent = item.get("parent")
+                title = item.get("title", "")
+                role = item.get("role", "user")
+                key = item.get("key")
+                body = text.encode("utf-8")
+                digest = sha256(body).hexdigest()
+                off = offsets.get(thread, -1) + 1
+                offsets[thread] = off
+                seq = db.execute(
+                    """INSERT INTO turns(namespace,id,thread,offset,parent,title,role,body,sha256,key)
+                       VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                    (ns, tid, thread, off, parent, title, role, body, digest, key),
+                ).lastrowid
+                row = {
+                    "seq": seq,
+                    "namespace": ns,
+                    "id": tid,
+                    "thread": thread,
+                    "offset": off,
+                    "parent": parent,
+                    "title": title,
+                    "role": role,
+                    "body": body,
+                    "sha256": digest,
+                    "key": key,
+                }
+                if self.fts:
+                    # Fast inline FTS indexing without redundant parent lookups for fresh batch inserts
+                    speaker = text.partition("] ")[2].partition(":")[0][:60]
+                    db.execute(
+                        "INSERT OR REPLACE INTO term_features VALUES (?,?,?)",
+                        (seq, json.dumps(sorted(set(words(text)))), json.dumps(words(speaker))),
+                    )
+                    ctx_doc = f"[Root: {title[:200]}] [Turn] {text}"
+                    db.execute(f"INSERT OR REPLACE INTO {self.plain}(rowid,body) VALUES(?,?)", (seq, text))
+                    db.execute(f"INSERT OR REPLACE INTO {self.context}(rowid,body) VALUES(?,?)", (seq, ctx_doc))
+                if on_inserted is not None:
+                    on_inserted(row)
+                ids.append(tid)
+        return ids
