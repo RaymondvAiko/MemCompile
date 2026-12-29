@@ -5,7 +5,7 @@
 [Ran Cheng](mailto:ran.cheng2@mail.mcgill.ca) · McGill University  
 [Yang Jin](mailto:y-jin2009@nlaw.northwestern.edu) · Northwestern University
 
-[Paper (PDF)](paper/main.pdf) · [LaTeX source](paper/) · [Evaluation data and audit manifests](https://huggingface.co/datasets/rancheng222/memcompile-eval-data) · [Citation](CITATION.cff)
+[Project Page](https://rancheng.github.io/MemCompile/) · [2-Min Explainer Video](docs/assets/explainer_v03.mp4) · [Paper (PDF)](paper/main.pdf) · [LaTeX source](paper/) · [Evaluation data and audit manifests](https://huggingface.co/datasets/rancheng222/memcompile-eval-data) · [Citation](CITATION.cff)
 
 **Core principle:** *Preserve evidence deterministically before the question arrives. Allocate adaptive reasoning after it arrives. Give the reader only evidence verified against its source, within a fixed window.*
 

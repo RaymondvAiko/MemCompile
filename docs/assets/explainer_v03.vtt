@@ -1,0 +1,137 @@
+WEBVTT
+
+1
+00:00:00.650 --> 00:00:02.942
+Do stronger models need less memory?
+
+2
+00:00:02.892 --> 00:00:04.311
+Take a look at this form.
+
+3
+00:00:04.311 --> 00:00:08.412
+One tiny mark will decide the answer to a question we haven’t asked yet.
+
+4
+00:00:08.413 --> 00:00:11.681
+Let’s see what happens when a model summarizes the page.
+
+5
+00:00:12.486 --> 00:00:16.015
+Astra writes, “Twelve fields, zero required.
+
+6
+00:00:15.965 --> 00:00:18.295
+The mark beside Owner disappears.
+
+7
+00:00:18.295 --> 00:00:22.293
+Give Astra the same page with the question, and it answers “Owner.
+
+8
+00:00:22.293 --> 00:00:29.233
+In a separate paired study with Sol, replacing evidence with blind notes cost seven point eight four percentage points.
+
+9
+00:00:30.058 --> 00:00:33.925
+With one call, compiled evidence helped all thirteen readers.
+
+10
+00:00:33.875 --> 00:00:38.328
+Give them four steps to explore the raw archive, and the pattern changes.
+
+11
+00:00:38.328 --> 00:00:41.675
+Smaller readers still do better with compiled evidence.
+
+12
+00:00:41.675 --> 00:00:44.709
+Sol pulls ahead by searching the archive itself.
+
+13
+00:00:45.518 --> 00:00:48.396
+MemCompile combines both approaches.
+
+14
+00:00:48.346 --> 00:00:53.072
+It stores the original bytes and builds searchable views without calling a model.
+
+15
+00:00:53.072 --> 00:00:58.346
+When the question arrives, the reader starts with a compact packet and can inspect the source.
+
+16
+00:00:58.346 --> 00:01:01.666
+About forty percent of the time, it answers immediately.
+
+17
+00:01:02.490 --> 00:01:07.334
+Both frontier models beat raw navigation while using fewer online tokens.
+
+18
+00:01:07.284 --> 00:01:14.315
+Astra reached eighty-nine point five two percent accuracy and cut token use by thirty-two point two percent.
+
+19
+00:01:14.315 --> 00:01:18.391
+For Sol, most of the gain came from starting with compiled evidence.
+
+20
+00:01:19.198 --> 00:01:21.698
+What if a small model reads the evidence?
+
+21
+00:01:21.648 --> 00:01:23.263
+A navigator finds it.
+
+22
+00:01:23.263 --> 00:01:26.583
+A selector verifies each excerpt against the source.
+
+23
+00:01:26.583 --> 00:01:29.565
+Qwen receives no navigator answer or reasoning.
+
+24
+00:01:29.565 --> 00:01:36.336
+With just four hundred thirty-one reader tokens on average, it reaches sixty point nine five percent accuracy.
+
+25
+00:01:37.154 --> 00:01:40.657
+We grew the archive from ten thousand to ten million tokens.
+
+26
+00:01:40.607 --> 00:01:43.862
+The reader prompt stayed near a hundred and twenty tokens.
+
+27
+00:01:43.862 --> 00:01:48.263
+At ten million, warm retrieval took twenty-six point one milliseconds.
+
+28
+00:01:48.263 --> 00:01:51.648
+Neither reader lost accuracy across those endpoints.
+
+29
+00:01:52.470 --> 00:01:55.256
+So, do stronger models need less memory?
+
+30
+00:01:55.206 --> 00:01:57.498
+They can make better use of a search budget.
+
+31
+00:01:57.498 --> 00:02:00.480
+Preserve the evidence before the question arrives.
+
+32
+00:02:00.480 --> 00:02:02.719
+Spend the reasoning budget afterward.
+
+33
+00:02:02.719 --> 00:02:06.001
+Give the reader verified evidence within a fixed window.
+
+34
+00:02:06.001 --> 00:02:08.462
+Explore MemCompile for yourself.
